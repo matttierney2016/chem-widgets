@@ -50,7 +50,6 @@
       <option value="mix">Mixed</option>
       <option value="prefix">Metric prefixes</option>
       <option value="english">Metric ↔ English</option>
-      <option value="volume">Volume (cubic units)</option>
       <option value="temp">Temperature</option>
     </select>
     <button type="button" id="newBtn">New problem</button>
@@ -119,7 +118,7 @@
     return h+'<p class="sr">'+t+"</p>";
   }
   function relList(steps){
-    return "<ul>"+steps.map(function(s){return "<li>"+s.d+" "+s.du+" = "+s.n+" "+s.nu+(s.exact?" (exact)":"")+"</li>";}).join("")+"</ul>";
+    return "<ul>"+steps.map(function(s){var t=(s.n==="1"&&s.d!=="1")?s.n+" "+s.nu+" = "+s.d+" "+s.du:s.d+" "+s.du+" = "+s.n+" "+s.nu;return "<li>"+t+(s.exact?" (exact)":"")+"</li>";}).join("")+"</ul>";
   }
   function chainProblem(x,sf,fromU,toU,steps){
     var ans=x; steps.forEach(function(s){ans*=s.val;});
@@ -132,14 +131,19 @@
     };
   }
   /* ---------- generators ---------- */
-  var PFX={"k":3,"":0,"c":-2,"m":-3,"µ":-6,"n":-9};
+  /* Notation follows the CHEM 1315 reference sheet (base unit : prefix):
+     1 k = 1000 base; 1 base = 100 c = 1000 m = 10^6 µ = 10^9 n */
+  var PN={"c":"100","m":"1000","µ":"10<sup>6</sup>","n":"10<sup>9</sup>"};
+  var PV={"c":100,"m":1000,"µ":1e6,"n":1e9};
   function genPrefix(){
     var base=pick(["g","m","L"]);
     var pool=base==="m"?["k","","c","m","µ","n"]:base==="g"?["k","","m","µ","n"]:["","m","µ"];
     var a=pick(pool),b; do{b=pick(pool);}while(b===a);
     var sf=rnd(2,4), x=measured(sf,-1,3), steps=[];
-    if(a!=="") steps.push({n:pow10HTML(PFX[a]),nu:base,d:"1",du:a+base,val:Math.pow(10,PFX[a]),exact:true});
-    if(b!=="") steps.push({n:"1",nu:b+base,d:pow10HTML(PFX[b]),du:base,val:Math.pow(10,-PFX[b]),exact:true});
+    if(a==="k") steps.push(S("1000",base,"1","k"+base,1000,1));
+    else if(a!=="") steps.push(S("1",base,PN[a],a+base,1/PV[a],1));
+    if(b==="k") steps.push(S("1","k"+base,"1000",base,1/1000,1));
+    else if(b!=="") steps.push(S(PN[b],b+base,"1",base,PV[b],1));
     return chainProblem(x,sf,a+base,b+base,steps);
   }
   function S(n,nu,d,du,val,exact){return {n:n,nu:nu,d:d,du:du,val:val,exact:!!exact};}
@@ -160,37 +164,25 @@
     var p=pick(ENG), sf=rnd(2,4);
     return chainProblem(measured(sf,0,2),sf,p[0],p[1],p[2]);
   }
-  var VOL=[
-    ["cm³","mL",[S("1","mL","1","cm³",1,1)]],
-    ["L","cm³",[S("1000","mL","1","L",1000,1),S("1","cm³","1","mL",1,1)]],
-    ["m³","L",[S("1000","L","1","m³",1000,1)]],
-    ["m³","cm³",[S("(100)<sup>3</sup>","cm³","(1)<sup>3</sup>","m³",1e6,1)]],
-    ["mm³","mL",[S("1","cm³","(10)<sup>3</sup>","mm³",1e-3,1),S("1","mL","1","cm³",1,1)]],
-    ["in³","mL",[S("(2.54)<sup>3</sup>","cm³","(1)<sup>3</sup>","in³",Math.pow(2.54,3),1),S("1","mL","1","cm³",1,1)]]
-  ];
-  function genVolume(){
-    var p=pick(VOL), sf=rnd(2,4), r=p[0]==="mm³"?[1,4]:p[0]==="m³"?[-2,1]:[-1,2];
-    var pr=chainProblem(measured(sf,r[0],r[1]),sf,p[0],p[1],p[2]);
-    if(p[0]==="m³"&&p[1]==="cm³") pr.hint+='<p class="note">1 m = 100 cm, so cube both sides: 1 m³ = (100)³ cm³ = 10<sup>6</sup> cm³.</p>';
-    if(p[0]==="mm³") pr.hint+='<p class="note">1 cm = 10 mm, so 1 cm³ = (10)³ mm³ = 10<sup>3</sup> mm³.</p>';
-    return pr;
-  }
   function r1(v){return Math.round((v+(v>=0?1e-9:-1e-9))*10)/10;}
   function f1(v){return (v<0?MINUS:"")+Math.abs(v).toFixed(1);}
+  function f0(v){return (v<0?MINUS:"")+Math.abs(v);}
+  /* Formulas and 273 follow the CHEM 1315 reference sheet. Kelvin problems use whole numbers. */
   function genTemp(){
-    var t=pick(["CK","KC","FC","CF"]), x, ans, from, to, formula, work;
-    if(t==="CK"){x=rnd(-800,1500)/10;ans=x+273.15;from="°C";to="K";formula="K = °C + 273.15";work="K = "+f1(x)+" + 273.15 = "+(x+273.15).toFixed(2);}
-    if(t==="KC"){x=rnd(1500,5000)/10;ans=x-273.15;from="K";to="°C";formula="°C = K − 273.15";work="°C = "+f1(x)+" − 273.15 = "+(x-273.15).toFixed(2).replace("-",MINUS);}
-    if(t==="FC"){x=rnd(-400,4500)/10;ans=(x-32)*5/9;from="°F";to="°C";formula="°C = (°F − 32) × 5/9";work="°C = ("+f1(x)+" − 32) × 5/9 = "+f1(x-32)+" × 5/9 = "+ans.toFixed(3).replace("-",MINUS);}
-    if(t==="CF"){x=rnd(-400,2500)/10;ans=x*9/5+32;from="°C";to="°F";formula="°F = (°C × 9/5) + 32";work="°F = ("+f1(x)+" × 9/5) + 32 = "+f1(x*9/5).replace(/\.0$/,".0")+" + 32 = "+ans.toFixed(2).replace("-",MINUS);}
+    var t=pick(["CK","KC","FC","CF"]), x, ans, from, to, formula, work, xs, place, ansTxt;
+    if(t==="CK"){x=rnd(-80,150);ans=x+273;from="°C";to="K";formula="K = 273 + °C";xs=f0(x);work="K = 273 + "+(x<0?"("+f0(x)+")":f0(x))+" = ";place="ones";}
+    if(t==="KC"){x=rnd(150,500);ans=x-273;from="K";to="°C";formula="°C = K − 273";xs=f0(x);work="°C = "+x+" − 273 = ";place="ones";}
+    if(t==="FC"){x=rnd(-400,4500)/10;ans=(x-32)*5/9;from="°F";to="°C";formula="°C = (°F − 32)(5/9)";xs=f1(x);work="°C = ("+f1(x)+" − 32)(5/9) = ("+f1(x-32)+")(5/9) = "+ans.toFixed(3).replace("-",MINUS);place="tenths";}
+    if(t==="CF"){x=rnd(-400,2500)/10;ans=x*9/5+32;from="°C";to="°F";formula="°F = (9/5)°C + 32";xs=f1(x);work="°F = (9/5)("+f1(x)+") + 32 = "+f1(r1(x*9/5))+" + 32 = "+ans.toFixed(2).replace("-",MINUS);place="tenths";}
+    ansTxt=place==="ones"?f0(ans):f1(r1(ans));
     return {
-      kind:"temp", x:x, ans:ans, unit:to,
-      prompt:"Convert <strong>"+f1(x)+" "+from+"</strong> to <strong>"+to+"</strong>. Report your answer to the tenths place (0.1).",
+      kind:"temp", x:x, ans:ans, unit:to, place:place, k:(t==="CK"||t==="KC"), ansTxt:ansTxt,
+      prompt:"Convert <strong>"+xs+" "+from+"</strong> to <strong>"+to+"</strong>. Report your answer to the "+place+" place"+(place==="ones"?".":" (0.1)."),
       hint:"<p style=\"margin:0\">Use: <strong>"+formula+"</strong></p>",
-      sol:"<p style=\"margin:0\">"+formula+"</p><p style=\"margin:.3rem 0 0\">"+work+" → <strong>"+f1(r1(ans))+" "+to+"</strong> (rounded to tenths)</p>"
+      sol:"<p style=\"margin:0\">"+formula+"</p><p style=\"margin:.3rem 0 0\">"+work+(place==="tenths"?" → <strong>"+ansTxt+" "+to+"</strong> (rounded to tenths)":"<strong>"+ansTxt+" "+to+"</strong>")+"</p>"
     };
   }
-  var GEN={prefix:genPrefix,english:genEnglish,volume:genVolume,temp:genTemp};
+  var GEN={prefix:genPrefix,english:genEnglish,temp:genTemp};
   /* ---------- answer parsing ---------- */
   function parseAns(raw){
     var s=raw.trim().replace(/\s+/g,"").replace(/[−–]/g,"-").replace(/,/g,"");
@@ -209,13 +201,16 @@
   var cur=null, attempted=0, solved=0, streak=0, firstTry=true, done=false, sawSol=false, counted=false;
   var $=function(id){return document.getElementById(id);};
   function updateScore(){$("score").textContent="Solved: "+solved+" of "+attempted+" · First-try streak: "+streak;}
-  function setFb(cls,msg){$("fb").innerHTML='<p class="'+cls+'">'+msg+"</p>";}
+  function setFb(cls,msg){
+    if(cls==="ok" && sawSol && !done) msg+=" (Solution viewed first, so this one doesn't count toward Solved or the streak.)";
+    $("fb").innerHTML='<p class="'+cls+'">'+msg+"</p>";
+  }
   function toggle(btn,panel,showTxt,hideTxt){
     var open=panel.hidden;
     panel.hidden=!open; btn.setAttribute("aria-expanded",String(open)); btn.textContent=open?hideTxt:showTxt;
   }
   function newProblem(focus){
-    var t=$("topic").value; if(t==="mix") t=pick(["prefix","prefix","english","volume","temp"]);
+    var t=$("topic").value; if(t==="mix") t=pick(["prefix","prefix","english","temp"]);
     cur=GEN[t]();
     $("prompt").innerHTML=cur.prompt; $("unit").textContent=cur.unit;
     $("ans").value=""; $("fb").innerHTML="";
@@ -242,9 +237,10 @@
     if(!p){setFb("warn","⚠ Enter a number, such as 0.0452, 4.52e-2 or 4.52x10^-2 (no units).");return;}
     var v=p.value, a=cur.ans;
     if(cur.kind==="temp"){
-      var d=Math.abs(v-a);
-      if(d<=0.051){setFb("ok","✓ Correct: "+f1(r1(a))+" "+cur.unit+".");markResult(true);}
-      else if(d<=0.6){setFb("warn","≈ Close. Check your arithmetic and round to the tenths place.");markResult(false);}
+      var d=Math.abs(v-a), tol=cur.place==="ones"?0.01:0.051;
+      if(d<=tol){setFb("ok","✓ Correct: "+cur.ansTxt+" "+cur.unit+".");markResult(true);}
+      else if(cur.k && Math.abs(d-0.15)<0.02){setFb("warn","≈ Close. Use 273 (not 273.15), as on the reference sheet.");markResult(false);}
+      else if(d<=0.6){setFb("warn","≈ Close. Check your arithmetic and round to the "+cur.place+" place.");markResult(false);}
       else{setFb("no","✗ Not quite. Check the formula: which scale are you starting from? Try the hint.");markResult(false);}
       return;
     }
@@ -271,7 +267,11 @@
   $("topic").addEventListener("change",function(){newProblem(false);});
   $("hintBtn").addEventListener("click",function(){toggle($("hintBtn"),$("hint"),"Show hint","Hide hint");});
   $("solBtn").addEventListener("click",function(){
-    if($("sol").hidden && !done) sawSol=true;
+    if($("sol").hidden && !done && !sawSol){
+      sawSol=true; streak=0;
+      if(!counted){attempted++;counted=true;}
+      updateScore();
+    }
     toggle($("solBtn"),$("sol"),"Show solution","Hide solution");
   });
   newProblem(false);
