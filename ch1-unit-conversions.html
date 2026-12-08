@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unit Conversion Practice</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1a1a1a;background:#fff;font-size:16px;line-height:1.45}
+  .w{max-width:760px;margin:0 auto;padding:12px}
+  h1{font-size:1.2rem;margin:0 0 .5rem}
+  .controls{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.4rem}
+  .controls label{font-weight:600}
+  select,input,button{font:inherit;font-size:16px}
+  select{padding:.4rem .5rem;border:2px solid #3d3d3d;border-radius:6px;background:#fff;color:#1a1a1a}
+  button{padding:.45rem .9rem;border-radius:6px;border:2px solid #003a70;background:#003a70;color:#fff;cursor:pointer}
+  button.sec{background:#fff;color:#003a70}
+  button:hover{filter:brightness(1.15)}
+  :focus-visible{outline:3px solid #003a70;outline-offset:2px}
+  .score{margin:.2rem 0 .6rem;color:#3d3d3d;font-size:.95rem}
+  .card{border:2px solid #3d3d3d;border-radius:10px;padding:12px}
+  .prompt{font-size:1.1rem;margin:0 0 .6rem}
+  .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-top:.25rem}
+  #ans{width:10em;padding:.4rem .5rem;border:2px solid #3d3d3d;border-radius:6px}
+  .unit{font-weight:600;min-width:2em}
+  .help{margin:.35rem 0 0;color:#3d3d3d;font-size:.9rem}
+  #fb p{margin:.7rem 0 0;padding:.5rem .7rem;border-left:6px solid;border-radius:4px;background:#fff}
+  #fb .ok{color:#0b5d1e;border-color:#0b5d1e}
+  #fb .no{color:#8b0000;border-color:#8b0000}
+  #fb .warn{color:#6b4400;border-color:#6b4400}
+  .tools{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.7rem}
+  #hint,#sol{margin-top:.6rem;padding:.6rem .7rem;border:1px solid #3d3d3d;border-radius:6px}
+  #hint ul{margin:.2rem 0 0;padding-left:1.2rem}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin:.3rem 0;font-size:1.05rem}
+  .frac{display:inline-flex;flex-direction:column;text-align:center}
+  .frac .num{border-bottom:2px solid #1a1a1a;padding:0 .25rem}
+  .frac .den{padding:0 .25rem}
+  .x{text-decoration:line-through;text-decoration-color:#8b0000;text-decoration-thickness:2px}
+  .op{font-weight:700}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .note{font-size:.92rem;color:#3d3d3d;margin:.3rem 0 0}
+</style>
+</head>
+<body>
+<main class="w">
+  <h1>Unit Conversion Practice</h1>
+  <div class="controls">
+    <label for="topic">Problem type</label>
+    <select id="topic">
+      <option value="mix">Mixed</option>
+      <option value="prefix">Metric prefixes</option>
+      <option value="english">Metric ↔ English</option>
+      <option value="volume">Volume (cubic units)</option>
+      <option value="temp">Temperature</option>
+    </select>
+    <button type="button" id="newBtn">New problem</button>
+  </div>
+  <p class="score" id="score">Solved: 0 of 0 · First-try streak: 0</p>
+  <section class="card" aria-labelledby="prompt">
+    <p class="prompt" id="prompt"></p>
+    <form id="form" novalidate>
+      <label for="ans">Your answer</label>
+      <div class="row">
+        <input id="ans" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="fmtHelp">
+        <span id="unit" class="unit"></span>
+        <button type="submit">Check</button>
+      </div>
+      <p class="help" id="fmtHelp">For scientific notation, type 3.2e-4 or 3.2x10^-4.</p>
+    </form>
+    <div id="fb" role="status" aria-live="polite"></div>
+    <div class="tools">
+      <button type="button" id="hintBtn" class="sec" aria-expanded="false" aria-controls="hint">Show hint</button>
+      <button type="button" id="solBtn" class="sec" aria-expanded="false" aria-controls="sol">Show solution</button>
+    </div>
+    <div id="hint" hidden></div>
+    <div id="sol" hidden></div>
+  </section>
+</main>
+<script>
+(function(){
+  "use strict";
+  var MINUS = "−";
+  function rnd(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
+  function pick(a){return a[Math.floor(Math.random()*a.length)];}
+  function pow10HTML(e){
+    if(e===0) return "1";
+    if(e===1) return "10";
+    return "10<sup>"+(e<0?MINUS+(-e):e)+"</sup>";
+  }
+  /* measured value with sf significant figures, magnitude 10^eMin .. 10^eMax */
+  function measured(sf,eMin,eMax){
+    var e=rnd(eMin,eMax), m=1+Math.random()*8.99;
+    return Number((m*Math.pow(10,e)).toPrecision(sf));
+  }
+  /* format a number to sf significant figures; plain notation when unambiguous */
+  function fmt(v,sf){
+    var s=Math.abs(v).toExponential(sf-1).split("e");
+    var mant=s[0], exp=parseInt(s[1],10), neg=v<0?MINUS:"";
+    var dp=sf-1-exp;
+    if(exp>=-3 && exp<=4 && dp>=0){
+      var plain=Math.abs(v).toFixed(dp);
+      if(!(dp===0 && /0$/.test(plain))) return neg+plain;
+    }
+    return neg+mant+" × 10<sup><span class=\"sr\"> to the power </span>"+(exp<0?MINUS+(-exp):exp)+"</sup>";
+  }
+  function toText(html){
+    return html.replace(/<sup>/g,"^").replace(/<[^>]+>/g,"").replace(/ to the power /g,"").replace(/\s+/g," ").trim();
+  }
+  function chain(xHTML,fromU,steps,resHTML,toU){
+    var h='<div class="chain" aria-hidden="true"><span>'+xHTML+' <span class="x">'+fromU+'</span></span>';
+    var t=toText(xHTML)+" "+fromU;
+    steps.forEach(function(s,i){
+      var last=i===steps.length-1;
+      h+='<span class="op">×</span><span class="frac"><span class="num">'+s.n+' <span class="'+(last?"":"x")+'">'+s.nu+'</span></span><span class="den">'+s.d+' <span class="x">'+s.du+'</span></span></span>';
+      t+=", times "+toText(s.n)+" "+s.nu+" over "+toText(s.d)+" "+s.du;
+    });
+    h+='<span class="op">=</span><strong>'+resHTML+" "+toU+"</strong></div>";
+    t+=", equals "+toText(resHTML)+" "+toU+".";
+    return h+'<p class="sr">'+t+"</p>";
+  }
+  function relList(steps){
+    return "<ul>"+steps.map(function(s){return "<li>"+s.d+" "+s.du+" = "+s.n+" "+s.nu+(s.exact?" (exact)":"")+"</li>";}).join("")+"</ul>";
+  }
+  function chainProblem(x,sf,fromU,toU,steps){
+    var ans=x; steps.forEach(function(s){ans*=s.val;});
+    var exp=Number(ans.toPrecision(sf));
+    return {
+      kind:"chain", x:x, sf:sf, ans:ans, unit:toU,
+      prompt:"Convert <strong>"+fmt(x,sf)+" "+fromU+"</strong> to <strong>"+toU+"</strong>. Report the correct number of significant figures.",
+      hint:"<p style=\"margin:0\">Relationships you need:</p>"+relList(steps)+'<p class="note">Write each factor so the unit you want to cancel is in the denominator.</p>',
+      sol:chain(fmt(x,sf),fromU,steps,fmt(exp,sf),toU)+'<p class="note">The given value has '+sf+" significant figures; the defined conversion factors are exact or carry more, so the answer keeps "+sf+".</p>"
+    };
+  }
+  /* ---------- generators ---------- */
+  var PFX={"k":3,"":0,"c":-2,"m":-3,"µ":-6,"n":-9};
+  function genPrefix(){
+    var base=pick(["g","m","L"]);
+    var pool=base==="m"?["k","","c","m","µ","n"]:base==="g"?["k","","m","µ","n"]:["","m","µ"];
+    var a=pick(pool),b; do{b=pick(pool);}while(b===a);
+    var sf=rnd(2,4), x=measured(sf,-1,3), steps=[];
+    if(a!=="") steps.push({n:pow10HTML(PFX[a]),nu:base,d:"1",du:a+base,val:Math.pow(10,PFX[a]),exact:true});
+    if(b!=="") steps.push({n:"1",nu:b+base,d:pow10HTML(PFX[b]),du:base,val:Math.pow(10,-PFX[b]),exact:true});
+    return chainProblem(x,sf,a+base,b+base,steps);
+  }
+  function S(n,nu,d,du,val,exact){return {n:n,nu:nu,d:d,du:du,val:val,exact:!!exact};}
+  var ENG=[
+    ["in","cm",[S("2.54","cm","1","in",2.54,1)]],
+    ["cm","in",[S("1","in","2.54","cm",1/2.54,1)]],
+    ["lb","g",[S("453.59","g","1","lb",453.59)]],
+    ["kg","lb",[S("2.2046","lb","1","kg",2.2046)]],
+    ["qt","L",[S("1","L","1.0567","qt",1/1.0567)]],
+    ["L","qt",[S("1.0567","qt","1","L",1.0567)]],
+    ["mi","km",[S("1.6093","km","1","mi",1.6093)]],
+    ["ft","cm",[S("12","in","1","ft",12,1),S("2.54","cm","1","in",2.54,1)]],
+    ["m","ft",[S("100","cm","1","m",100,1),S("1","in","2.54","cm",1/2.54,1),S("1","ft","12","in",1/12,1)]],
+    ["oz","g",[S("1","lb","16","oz",1/16,1),S("453.59","g","1","lb",453.59)]],
+    ["gal","mL",[S("4","qt","1","gal",4,1),S("1","L","1.0567","qt",1/1.0567),S("1000","mL","1","L",1000,1)]]
+  ];
+  function genEnglish(){
+    var p=pick(ENG), sf=rnd(2,4);
+    return chainProblem(measured(sf,0,2),sf,p[0],p[1],p[2]);
+  }
+  var VOL=[
+    ["cm³","mL",[S("1","mL","1","cm³",1,1)]],
+    ["L","cm³",[S("1000","mL","1","L",1000,1),S("1","cm³","1","mL",1,1)]],
+    ["m³","L",[S("1000","L","1","m³",1000,1)]],
+    ["m³","cm³",[S("(100)<sup>3</sup>","cm³","(1)<sup>3</sup>","m³",1e6,1)]],
+    ["mm³","mL",[S("1","cm³","(10)<sup>3</sup>","mm³",1e-3,1),S("1","mL","1","cm³",1,1)]],
+    ["in³","mL",[S("(2.54)<sup>3</sup>","cm³","(1)<sup>3</sup>","in³",Math.pow(2.54,3),1),S("1","mL","1","cm³",1,1)]]
+  ];
+  function genVolume(){
+    var p=pick(VOL), sf=rnd(2,4), r=p[0]==="mm³"?[1,4]:p[0]==="m³"?[-2,1]:[-1,2];
+    var pr=chainProblem(measured(sf,r[0],r[1]),sf,p[0],p[1],p[2]);
+    if(p[0]==="m³"&&p[1]==="cm³") pr.hint+='<p class="note">1 m = 100 cm, so cube both sides: 1 m³ = (100)³ cm³ = 10<sup>6</sup> cm³.</p>';
+    if(p[0]==="mm³") pr.hint+='<p class="note">1 cm = 10 mm, so 1 cm³ = (10)³ mm³ = 10<sup>3</sup> mm³.</p>';
+    return pr;
+  }
+  function r1(v){return Math.round((v+(v>=0?1e-9:-1e-9))*10)/10;}
+  function f1(v){return (v<0?MINUS:"")+Math.abs(v).toFixed(1);}
+  function genTemp(){
+    var t=pick(["CK","KC","FC","CF"]), x, ans, from, to, formula, work;
+    if(t==="CK"){x=rnd(-800,1500)/10;ans=x+273.15;from="°C";to="K";formula="K = °C + 273.15";work="K = "+f1(x)+" + 273.15 = "+(x+273.15).toFixed(2);}
+    if(t==="KC"){x=rnd(1500,5000)/10;ans=x-273.15;from="K";to="°C";formula="°C = K − 273.15";work="°C = "+f1(x)+" − 273.15 = "+(x-273.15).toFixed(2).replace("-",MINUS);}
+    if(t==="FC"){x=rnd(-400,4500)/10;ans=(x-32)*5/9;from="°F";to="°C";formula="°C = (°F − 32) × 5/9";work="°C = ("+f1(x)+" − 32) × 5/9 = "+f1(x-32)+" × 5/9 = "+ans.toFixed(3).replace("-",MINUS);}
+    if(t==="CF"){x=rnd(-400,2500)/10;ans=x*9/5+32;from="°C";to="°F";formula="°F = (°C × 9/5) + 32";work="°F = ("+f1(x)+" × 9/5) + 32 = "+f1(x*9/5).replace(/\.0$/,".0")+" + 32 = "+ans.toFixed(2).replace("-",MINUS);}
+    return {
+      kind:"temp", x:x, ans:ans, unit:to,
+      prompt:"Convert <strong>"+f1(x)+" "+from+"</strong> to <strong>"+to+"</strong>. Report your answer to the tenths place (0.1).",
+      hint:"<p style=\"margin:0\">Use: <strong>"+formula+"</strong></p>",
+      sol:"<p style=\"margin:0\">"+formula+"</p><p style=\"margin:.3rem 0 0\">"+work+" → <strong>"+f1(r1(ans))+" "+to+"</strong> (rounded to tenths)</p>"
+    };
+  }
+  var GEN={prefix:genPrefix,english:genEnglish,volume:genVolume,temp:genTemp};
+  /* ---------- answer parsing ---------- */
+  function parseAns(raw){
+    var s=raw.trim().replace(/\s+/g,"").replace(/[−–]/g,"-").replace(/,/g,"");
+    var m=s.match(/^([+-]?(?:\d+\.?\d*|\.\d+))(?:(?:[x×X*]10\^?|[eE])([+-]?\d+))?$/);
+    if(!m) return null;
+    var e=m[2]?parseInt(m[2],10):0;
+    return {value:parseFloat(m[1])*Math.pow(10,e), mant:m[1]};
+  }
+  function sfCount(mant){
+    var s=mant.replace(/^[+-]/,""), dot=s.indexOf(".")>=0, d=s.replace(".","").replace(/^0+/,"");
+    if(!dot) d=d.replace(/0+$/,"");
+    return Math.max(d.length,1);
+  }
+  function rel(a,b){return Math.abs(a-b)/Math.abs(b);}
+  /* ---------- state ---------- */
+  var cur=null, attempted=0, solved=0, streak=0, firstTry=true, done=false, sawSol=false, counted=false;
+  var $=function(id){return document.getElementById(id);};
+  function updateScore(){$("score").textContent="Solved: "+solved+" of "+attempted+" · First-try streak: "+streak;}
+  function setFb(cls,msg){$("fb").innerHTML='<p class="'+cls+'">'+msg+"</p>";}
+  function toggle(btn,panel,showTxt,hideTxt){
+    var open=panel.hidden;
+    panel.hidden=!open; btn.setAttribute("aria-expanded",String(open)); btn.textContent=open?hideTxt:showTxt;
+  }
+  function newProblem(focus){
+    var t=$("topic").value; if(t==="mix") t=pick(["prefix","prefix","english","volume","temp"]);
+    cur=GEN[t]();
+    $("prompt").innerHTML=cur.prompt; $("unit").textContent=cur.unit;
+    $("ans").value=""; $("fb").innerHTML="";
+    $("hint").innerHTML=cur.hint; $("sol").innerHTML=cur.sol;
+    $("hint").hidden=true; $("sol").hidden=true;
+    $("hintBtn").textContent="Show hint"; $("hintBtn").setAttribute("aria-expanded","false");
+    $("solBtn").textContent="Show solution"; $("solBtn").setAttribute("aria-expanded","false");
+    firstTry=true; done=false; sawSol=false; counted=false;
+    if(focus) $("ans").focus();
+  }
+  function markResult(ok){
+    if(!counted){attempted++;counted=true;}
+    if(ok && !done){
+      done=true;
+      if(!sawSol) solved++;
+      streak=(firstTry&&!sawSol)?streak+1:0;
+    } else if(!ok && firstTry){ streak=0; }
+    firstTry=false; updateScore();
+  }
+  function check(e){
+    e.preventDefault();
+    if(!cur) return;
+    var p=parseAns($("ans").value);
+    if(!p){setFb("warn","⚠ Enter a number, such as 0.0452, 4.52e-2 or 4.52x10^-2 (no units).");return;}
+    var v=p.value, a=cur.ans;
+    if(cur.kind==="temp"){
+      var d=Math.abs(v-a);
+      if(d<=0.051){setFb("ok","✓ Correct: "+f1(r1(a))+" "+cur.unit+".");markResult(true);}
+      else if(d<=0.6){setFb("warn","≈ Close. Check your arithmetic and round to the tenths place.");markResult(false);}
+      else{setFb("no","✗ Not quite. Check the formula: which scale are you starting from? Try the hint.");markResult(false);}
+      return;
+    }
+    var sf=cur.sf, expv=Number(a.toPrecision(sf)), ssf=sfCount(p.mant);
+    if(rel(v,expv)<1e-6){
+      if(ssf===sf){setFb("ok","✓ Correct, with "+sf+" significant figures.");markResult(true);}
+      else{setFb("warn","≈ Right value, but you gave "+ssf+" significant figure"+(ssf===1?"":"s")+". This answer needs "+sf+" (match the given value). "+(ssf<sf?"Scientific notation helps show trailing zeros.":""));markResult(false);}
+      return;
+    }
+    if(ssf!==sf && rel(v,Number(a.toPrecision(ssf)))<1e-6){
+      setFb("warn","≈ Your conversion is right, but rounded to "+ssf+" significant figure"+(ssf===1?"":"s")+". Report "+sf+".");markResult(false);return;
+    }
+    if(rel(v,a)<0.02){setFb("warn","≈ Close. Check your rounding.");markResult(false);return;}
+    if(v>0){
+      var k=Math.log10(v/a), kr=Math.round(k);
+      if(kr!==0 && Math.abs(k-kr)<0.01){setFb("no","✗ Off by a factor of "+(kr>0?"10^"+kr:"10^"+MINUS+(-kr))+". Check the prefix values and which way each factor is set up.");markResult(false);return;}
+      var flipped=cur.x*cur.x/a;
+      if(rel(v,flipped)<0.02){setFb("no","✗ A conversion factor looks upside down. The unit you start with should cancel.");markResult(false);return;}
+    }
+    setFb("no","✗ Not quite. Try the hint, and check that every unit cancels except the one you want.");markResult(false);
+  }
+  $("form").addEventListener("submit",check);
+  $("newBtn").addEventListener("click",function(){newProblem(true);});
+  $("topic").addEventListener("change",function(){newProblem(false);});
+  $("hintBtn").addEventListener("click",function(){toggle($("hintBtn"),$("hint"),"Show hint","Hide hint");});
+  $("solBtn").addEventListener("click",function(){
+    if($("sol").hidden && !done) sawSol=true;
+    toggle($("solBtn"),$("sol"),"Show solution","Hide solution");
+  });
+  newProblem(false);
+})();
+</script>
+</body>
+</html>
