@@ -295,6 +295,11 @@
     }
     toggle($("solBtn"),$("sol"),"Show solution","Hide solution");
   });
+  /* Optional ?type= in the address preselects a problem type (used by textbook checkpoints) */
+  try{
+    var want=new URLSearchParams(location.search).get("type");
+    if(want && $("topic").querySelector('option[value="'+want+'"]')) $("topic").value=want;
+  }catch(err){}
   newProblem(false);
 })();
 </script>
